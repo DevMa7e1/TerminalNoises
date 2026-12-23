@@ -81,6 +81,7 @@ void interpret(std::string cmd){
     }
     if(!arg.empty()) args.push_back(arg);
     
+    // Load/save operations
     if(iden == "load"){
         if(args.size() == 2){
             if(std::filesystem::exists(args[0])){
@@ -110,10 +111,55 @@ void interpret(std::string cmd){
                 }
             }
             if(!found){
-                display_error("Error: File with name " + args[0] + " is not loaded.");
+                display_error("Error: Audio with name " + args[0] + " is not loaded.");
             }
             else{
                 selected.file.save(args[1]);
+            }
+        }
+        else{
+            display_error("Syntax error: Too many/little arguments.");
+        }
+    }
+
+    // Sound modifiers
+    else if(iden == "speed"){
+        if(args.size() == 2){
+            NamedFile selected;
+            bool found = false;
+            auto it = files.begin();
+            for(it = files.begin(); it != files.end(); it++)
+                if(it->name == args[0]){
+                    selected = *it;
+                    found = true;
+                    break;
+                }
+            if(!found){
+                display_error("Error: Audio with name " + args[0] + " is not loaded.");
+            }
+            else{
+                std::vector<std::vector<double>> samples = selected.file.samples;
+                AudioFile<double>::AudioBuffer new_samples;
+                new_samples.resize(samples.size());
+
+                int total_samples = round(1 / std::stof(args[1]) * samples[0].size());
+                float f = 1 / std::stof(args[1]);
+                
+                int cur_sample, last_sample = 0;
+                double between, value;
+                for(int i = 0; i < total_samples; i++){
+                    cur_sample = round(i / f);
+                    between = i / f - floor(i / f);
+                    for(int j = 0; j < samples.size(); j++){
+                        if(cur_sample < samples[j].size()){
+                            value = samples[j].at(last_sample) + between * (samples[j].at(cur_sample) - samples[j].at(last_sample));
+                            new_samples[j].push_back(value);
+                            last_sample = cur_sample;
+                        }
+                    }
+                }
+                it->file.setAudioBuffer(new_samples);
+
             }
         }
         else{
@@ -151,5 +197,6 @@ int main(){
             co << c << std::flush;
         }
     }
+    co << std::endl;
     return 0;
 }
