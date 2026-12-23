@@ -5,6 +5,7 @@
 #include <sys/ioctl.h>
 #include "AudioFile.h"
 #include <vector>
+#include <unordered_map>
 #include <string>
 #include <filesystem>
 
@@ -36,6 +37,8 @@ void init_terminal(){
     clear_screen();
 }
 
+struct winsize term_size;
+
 void display_error(std::string error){
     co << (char)0x1b << "[3A";
     co << ' ' << error << ' ';
@@ -48,12 +51,25 @@ void display_error(const char* error){
     co << (char)0x1b << "[3B" << std::flush;
 }
 
-struct NamedFile {
-    AudioFile<double> file;
-    std::string name;
-};
+void progress_bar(float progress){
+    co << (char)0x1b << "7" << std::flush;
+    co << (char)0x1b << "[2A" << (char)0x1b << "[1G" << "[" << (char)0x1b << "[42m";
+    int scaled = round(progress*(term_size.ws_col-2));
+    for(int i = 0; i < scaled; i++){
+        co << " ";
+    }
+    co << (char) 0x1b << "[49m";
+    for(int i = scaled; i < term_size.ws_col-2; i++){
+        co << " ";
+    }
+    co << "]" << (char)0x1b << "8" << std::flush;
+}
 
-std::vector<NamedFile> files;
+void clear_progress(){
+    co << (char)0x1b << "[2A" << (char)0x1b << "[2K" << (char)0x1b << "[2B" << std::flush;
+}
+
+std::unordered_map <std::string, AudioFile<double>> files;
 
 void interpret(std::string cmd){
     std::string iden;
@@ -85,11 +101,7 @@ void interpret(std::string cmd){
     if(iden == "load"){
         if(args.size() == 2){
             if(std::filesystem::exists(args[0])){
-                NamedFile new_file;
-                new_file.file.load(args[0]);
-                new_file.name = args[1];
-
-                files.push_back(new_file);
+                files.insert(std::pair<std::string, AudioFile<double>>(args[1], AudioFile<double>(args[0])));
             }
             else{
                 display_error("Filesystem error: File does not exist.");
@@ -101,20 +113,11 @@ void interpret(std::string cmd){
     }
     else if(iden == "save"){
         if(args.size() == 2){
-            NamedFile selected;
-            bool found = false;
-            for(auto file: files){
-                if(file.name == args[0]){
-                    selected = file;
-                    found = true;
-                    break;
-                }
-            }
-            if(!found){
+            if(!files.count(args[0])){
                 display_error("Error: Audio with name " + args[0] + " is not loaded.");
             }
             else{
-                selected.file.save(args[1]);
+                files[args[0]].save(args[1]);
             }
         }
         else{
@@ -125,41 +128,39 @@ void interpret(std::string cmd){
     // Sound modifiers
     else if(iden == "speed"){
         if(args.size() == 2){
-            NamedFile selected;
-            bool found = false;
-            auto it = files.begin();
-            for(it = files.begin(); it != files.end(); it++)
-                if(it->name == args[0]){
-                    selected = *it;
-                    found = true;
-                    break;
-                }
-            if(!found){
+            if(!files.count(args[0])){
                 display_error("Error: Audio with name " + args[0] + " is not loaded.");
             }
             else{
-                std::vector<std::vector<double>> samples = selected.file.samples;
+                std::vector<std::vector<double>> samples = files[args[0]].samples;
                 AudioFile<double>::AudioBuffer new_samples;
                 new_samples.resize(samples.size());
 
                 int total_samples = round(1 / std::stof(args[1]) * samples[0].size());
                 float f = 1 / std::stof(args[1]);
+                for(int i = 0; i < samples.size(); i++) new_samples[i].resize(total_samples);
                 
                 int cur_sample, last_sample = 0;
                 double between, value;
+                int iter = 0;
                 for(int i = 0; i < total_samples; i++){
                     cur_sample = round(i / f);
                     between = i / f - floor(i / f);
                     for(int j = 0; j < samples.size(); j++){
                         if(cur_sample < samples[j].size()){
                             value = samples[j].at(last_sample) + between * (samples[j].at(cur_sample) - samples[j].at(last_sample));
-                            new_samples[j].push_back(value);
+                            new_samples[j][i] = value;
                             last_sample = cur_sample;
                         }
                     }
+                    iter++;
+                    if(iter >= 10000){
+                        iter = 0;
+                        progress_bar((float)i / (float)total_samples);
+                    }
                 }
-                it->file.setAudioBuffer(new_samples);
-
+                files[args[0]].setAudioBuffer(new_samples);
+                clear_progress();
             }
         }
         else{
@@ -170,19 +171,19 @@ void interpret(std::string cmd){
 
 int main(){
     init_terminal();
-    struct winsize w;
-    ioctl(STDIN_FILENO,  TIOCGWINSZ, &w);
+    ioctl(STDIN_FILENO,  TIOCGWINSZ, &term_size);
 
     const char prompt[] = "TerminalNoises> ";
 
-    move_cursor(w.ws_row, 1);
+    move_cursor(term_size.ws_row, 1);
     co << prompt << std::flush;
 
     char c;
     std::string cmd;
     while(read(STDIN_FILENO, &c, 1) == 1 && c != 27){
         if(c == '\n'){
-            interpret(cmd);
+            if(cmd == "exit") break;
+            else interpret(cmd);
             co << (char)0x1b << "[2K\r" << prompt << std::flush;
             cmd.clear();
         }
