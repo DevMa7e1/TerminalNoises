@@ -11,6 +11,15 @@
 
 std::unordered_map <std::string, AudioFile<double>> files;
 
+std::vector<double>* get_at_or_back(std::vector<std::vector<double>>* vptr, unsigned int pos){
+    if(pos < vptr->size()){
+        return &vptr->at(pos);
+    }
+    else{
+        return &vptr->back();
+    }
+}
+
 void interpret(std::string cmd){
     std::string iden;
     bool iden_full = false;
@@ -174,6 +183,110 @@ void interpret(std::string cmd){
                     }
                 }
             }
+        }
+    }
+    else if(check_command(iden, "padleft", args.size(), 2, 2)){
+        if(!files.count(args[0])){
+            display_error("Error: Audio with name " + args[0] + " is not loaded.");
+        }
+        else{
+            unsigned int frames;
+            bool is_a_number = false;
+            try{
+                frames = std::stof(args[1]) * files[args[0]].getSampleRate();
+                is_a_number = true;
+            }
+            catch(std::invalid_argument){
+                display_error("Syntax error: Argument length is not a number.");
+            }
+            if(is_a_number){
+                AudioFile<double>::AudioBuffer new_buf;
+                AudioFile<double>::AudioBuffer* old_buf = &files[args[0]].samples;
+                new_buf.resize(old_buf->size());
+                for(int i = 0; i < new_buf.size(); i++){
+                    new_buf[i].resize(frames + old_buf->at(0).size());
+                }
+                for(int ch = 0; ch < new_buf.size(); ch++){
+                    for(int i = frames; i < new_buf[0].size(); i++){
+                        new_buf[ch][i] = old_buf->at(ch)[i-frames];
+                    }
+                }
+                files[args[0]].setAudioBuffer(new_buf);
+            }
+        }
+    }
+    else if(check_command(iden, "padright", args.size(), 2, 2)){
+        if(!files.count(args[0])){
+            display_error("Error: Audio with name " + args[0] + " is not loaded.");
+        }
+        else{
+            unsigned int frames;
+            bool is_a_number = false;
+            try{
+                frames = std::stof(args[1]) * files[args[0]].getSampleRate();
+                is_a_number = true;
+            }
+            catch(std::invalid_argument){
+                display_error("Syntax error: Argument length is not a number.");
+            }
+            if(is_a_number){
+                AudioFile<double>::AudioBuffer buf = files[args[0]].samples;
+                for(int i = 0; i < buf.size(); i++){
+                    buf[i].resize(buf[i].size() + frames);
+                }
+                files[args[0]].setAudioBuffer(buf);
+            }
+        }
+    }
+    else if(check_command(iden, "mix", args.size(), 2, 2)){
+        if(!files.count(args[0])){
+            display_error("Error: Audio with name " + args[0] + " is not loaded.");
+        }
+        else if(!files.count(args[1])){
+            display_error("Error: Audio with name " + args[1] + " is not loaded.");
+        }
+        else{
+            AudioFile<double>::AudioBuffer* first = &files[args[0]].samples;
+            AudioFile<double>::AudioBuffer* second = &files[args[1]].samples;
+
+            unsigned int smallest = std::min(first->at(0).size(), second->at(0).size());
+            unsigned int biggest = std::max(first->at(0).size(), second->at(0).size());
+            unsigned short chs = std::max(first->size(), second->size());
+            AudioFile<double>::AudioBuffer new_buf;
+            new_buf.resize(chs);
+            first->resize(chs);
+            second->resize(chs);
+
+            for(int ch = 0; ch < chs; ch++){
+                new_buf[ch].resize(biggest);
+                std::vector<double>* ptr1 = get_at_or_back(first, ch);
+                std::vector<double>* ptr2 = get_at_or_back(second, ch);
+                for(int i = 0; i < smallest; i++){
+                    new_buf[ch][i] = (ptr1->at(i) + ptr2->at(i)) / 2;
+                }
+            }
+            clear_progress();
+            if(first->at(0).size() > second->at(0).size()){
+                for(int ch = 0; ch < chs; ch++){
+                    std::vector<double>* ptr = get_at_or_back(first, ch);
+                    for(int i = smallest; i < biggest; i++){
+                        new_buf[ch][i] = ptr->at(i) / 2;
+                    }
+                }
+            }
+            else if(first->at(0).size() < second->at(0).size()){
+                for(int ch = 0; ch < chs; ch++){
+                    std::vector<double>* ptr = get_at_or_back(second, ch);
+                    for(int i = smallest; i < biggest; i++){
+                        new_buf[ch][i] = ptr->at(i) / 2;
+                    }
+                }
+            }
+            AudioFile<double> new_file = files[args[0]];
+            new_file.setAudioBuffer(new_buf);
+            files.erase(args[0]);
+            files.erase(args[1]);
+            files.insert(std::pair<std::string, AudioFile<double>>(args[0] + "+" + args[1], new_file));
         }
     }
     // Misc.
