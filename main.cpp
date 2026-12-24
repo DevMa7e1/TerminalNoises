@@ -39,6 +39,10 @@ void init_terminal(){
 
 struct winsize term_size;
 
+void esc(const char* code){
+    co << (char)0x1b << code;
+}
+
 void display_error(std::string error){
     co << (char)0x1b << "[3A";
     co << ' ' << error << ' ';
@@ -125,6 +129,32 @@ void interpret(std::string cmd){
         }
     }
 
+    // Loaded audio operations
+    else if(iden == "ls"){
+        for(auto [name, file]: files){
+            esc("[2K\r");
+            esc("[32m");
+            co << name;
+            esc("[39m");
+            co << " - ";
+            esc("[34m");
+            co << "length: ";
+            esc("[39m");
+            co << round((float)file.samples[0].size() / (float)file.getSampleRate() * 100) / 100 << "s\n";
+        }
+        co << std::flush;
+    }
+    else if(iden == "unload"){
+        if(args.size() == 1){
+            if(!files.count(args[0]))
+                display_error("Error: Audio with name " + args[0] + " is not loaded.");
+            else files.erase(args[0]);
+        }
+        else{
+            display_error("Syntax error: Too many/little arguments.");
+        }
+    }
+
     // Sound modifiers
     else if(iden == "speed"){
         if(args.size() == 2){
@@ -166,6 +196,54 @@ void interpret(std::string cmd){
         else{
             display_error("Syntax error: Too many/little arguments.");
         }
+    }
+    else if(iden == "cut"){
+        if(args.size() == 3 || args.size() == 4){
+            if(!files.count(args[0])){
+                display_error("Error: Audio with name " + args[0] + " is not loaded.");
+            }
+            else{
+                unsigned int start = std::floor(std::stof(args[1]) * files[args[0]].getSampleRate());
+                unsigned int end = std::floor(std::stof(args[2]) * files[args[0]].getSampleRate());
+                AudioFile<double>::AudioBuffer new_buf = files[args[0]].samples;
+                if(args.size() == 4 && args[3] == "-"){
+                    if(start >= 0 && end < files[args[0]].samples[0].size()){
+                        for(int i = 0; i < new_buf.size(); i++){
+                            if(start != 0) new_buf[i].erase(new_buf[i].begin(), new_buf[i].begin()+start);
+                            if(end != 0) new_buf[i].erase(new_buf[i].end() - end, new_buf[i].end());
+                        }
+                        files[args[0]].setAudioBuffer(new_buf);
+                    }
+                    else{
+                        display_error("Error: Arguments are out of bounds.");
+                    }
+                }
+                else{
+                    if(start < end){
+                        if(start >= 0 && end < files[args[0]].samples[0].size()){
+                            for(int i = 0; i < new_buf.size(); i++){
+                                if(start != 0) new_buf[i].erase(new_buf[i].begin(), new_buf[i].begin()+start);
+                                if(end != files[args[0]].samples[0].size()-1) new_buf[i].erase(new_buf[i].begin() + end, new_buf[i].end());
+                            }
+                            files[args[0]].setAudioBuffer(new_buf);
+                        }
+                        else{
+                            display_error("Error: Arguments are out of bounds.");
+                        }
+                    }
+                    else{
+                        display_error("Error: Argument start is bigger than end.");
+                    }
+                }
+            }
+            }
+        else{
+            display_error("Syntax error: Too many/little arguments.");
+        }
+    }
+    // Misc.
+    else if(iden == "clear"){
+        clear_screen();
     }
 }
 
