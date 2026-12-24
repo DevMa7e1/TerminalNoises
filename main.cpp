@@ -5,6 +5,7 @@
 #include <string>
 #include <filesystem>
 #include "display.hpp"
+#include "soundout.hpp"
 
 #define co std::cout
 #define ci std::cin
@@ -289,6 +290,17 @@ void interpret(std::string cmd){
             files.insert(std::pair<std::string, AudioFile<double>>(args[0] + "+" + args[1], new_file));
         }
     }
+
+    // Audio playing
+    else if(check_command(iden, "play", args.size(), 1, 1)){
+        if(!files.count(args[0])){
+            display_error("Error: Audio with name " + args[0] + " is not loaded.");
+        }
+        else{
+            co << '\n' << playback(&files[args[0]].samples, files[args[0]].getSampleRate()) << std::endl;
+        }
+    }
+
     // Misc.
     else if(check_command(iden, "clear", args.size(), 0, 0)){
         clear_screen();
