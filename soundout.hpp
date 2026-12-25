@@ -7,9 +7,12 @@
 #include <stdlib.h>
 #include <string>
 #include <vector>
+#include <iostream>
+#include <thread>
 
 std::vector<std::vector<double>>* samples;
 std::vector<unsigned int> iterators;
+bool paused = false;
 
 static void write_callback(struct SoundIoOutStream* outstream, int frame_count_min, int frame_count_max){
     const struct SoundIoChannelLayout* layout = &outstream->layout;
@@ -64,6 +67,26 @@ static void write_callback(struct SoundIoOutStream* outstream, int frame_count_m
     }
 }
 
+static void check_for_interaction(struct SoundIoOutStream* outstream, struct SoundIo* soundio){
+    char c;
+    while(read(STDIN_FILENO, &c, 1) == 1){
+        if(c == 27){
+            int val = 1;
+            outstream->userdata = &val;
+            soundio_wakeup(soundio);
+            soundio_outstream_destroy(outstream);
+            break;
+        }
+        if(c == ' '){
+            paused = !paused;
+            int err = soundio_outstream_pause(outstream, paused);
+            if(err){
+                fprintf(stderr, "Cannot pause: %s", soundio_strerror(err));
+            }
+        }
+    }
+}
+
 static int playback(std::vector<std::vector<double>>* _samples, unsigned int sample_rate){
     iterators.clear();
     iterators.resize(_samples->size());
@@ -112,9 +135,15 @@ static int playback(std::vector<std::vector<double>>* _samples, unsigned int sam
         return 1;
     }
 
-    for(;;) soundio_wait_events(soundio);
+    std::thread checker(check_for_interaction, outstream, soundio);
 
-    soundio_outstream_destroy(outstream);
+    for(;;){
+        soundio_wait_events(soundio);
+        if(outstream->userdata != nullptr) break;
+    }
+
+    if(outstream->userdata == nullptr) soundio_outstream_destroy(outstream);
+    else if(checker.joinable()) checker.join();
     soundio_device_unref(device);
     soundio_destroy(soundio);
 

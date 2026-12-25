@@ -286,7 +286,7 @@ void interpret(std::string cmd){
                 std::vector<double>* ptr1 = get_at_or_back(first, ch);
                 std::vector<double>* ptr2 = get_at_or_back(second, ch);
                 for(int i = 0; i < smallest; i++){
-                    new_buf[ch][i] = (ptr1->at(i) + ptr2->at(i)) / 2;
+                    new_buf[ch][i] = std::max(std::min(ptr1->at(i) + ptr2->at(i), 1.0), -1.0);
                 }
             }
             clear_progress();
@@ -294,7 +294,7 @@ void interpret(std::string cmd){
                 for(int ch = 0; ch < chs; ch++){
                     std::vector<double>* ptr = get_at_or_back(first, ch);
                     for(int i = smallest; i < biggest; i++){
-                        new_buf[ch][i] = ptr->at(i) / 2;
+                        new_buf[ch][i] = ptr->at(i);
                     }
                 }
             }
@@ -302,7 +302,7 @@ void interpret(std::string cmd){
                 for(int ch = 0; ch < chs; ch++){
                     std::vector<double>* ptr = get_at_or_back(second, ch);
                     for(int i = smallest; i < biggest; i++){
-                        new_buf[ch][i] = ptr->at(i) / 2;
+                        new_buf[ch][i] = ptr->at(i);
                     }
                 }
             }
@@ -320,7 +320,10 @@ void interpret(std::string cmd){
             display_error("Error: Audio with name " + args[0] + " is not loaded.");
         }
         else{
-            co << '\n' << playback(&files[args[0]].samples, files[args[0]].getSampleRate()) << std::endl;
+            int err;
+            if((err = playback(&files[args[0]].samples, files[args[0]].getSampleRate()))){
+                display_error("Hardware/OS Error: An error occured while trying to play audio.");
+            }
         }
     }
 
