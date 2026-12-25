@@ -6,6 +6,7 @@
 #include <filesystem>
 #include "display.hpp"
 #include "soundout.hpp"
+#include "interpolation.hpp"
 
 #define co std::cout
 #define ci std::cin
@@ -87,7 +88,7 @@ void interpret(std::string cmd){
     }
 
     // Sound modifiers
-    else if(check_command(iden, "speed", args.size(), 2, 2)){
+    else if(check_command(iden, "speed", args.size(), 2, 3)){
         if(!files.count(args[0])){
             display_error("Error: Audio with name " + args[0] + " is not loaded.");
         }
@@ -110,24 +111,46 @@ void interpret(std::string cmd){
                 int total_samples = round(1 / std::stof(args[1]) * samples[0].size());
                 float f = 1 / arg1;
                 for(int i = 0; i < samples.size(); i++) new_samples[i].resize(total_samples);
-                
-                int cur_sample, last_sample = 0;
-                double between, value;
+
+                double value;
                 int iter = 0;
-                for(int i = 0; i < total_samples; i++){
-                    cur_sample = round(i / f);
-                    between = i / f - floor(i / f);
-                    for(int j = 0; j < samples.size(); j++){
-                        if(cur_sample < samples[j].size()){
-                            value = samples[j].at(last_sample) + between * (samples[j].at(cur_sample) - samples[j].at(last_sample));
+                int i = 0;
+                int position;
+                float cur_sample = i / f;
+                while(cur_sample < 3){
+                    i++;
+                    cur_sample = i / f;
+                }
+                if(args.size() == 2){
+                    while(cur_sample < samples[0].size() - 3){
+                        cur_sample = i / f;
+                        position = cur_sample - floor(cur_sample);
+                        for(int j = 0; j < samples.size(); j++){
+                            value = optimal2xInterpolate(position, samples[j].begin() + floor(cur_sample - position));
                             new_samples[j][i] = value;
-                            last_sample = cur_sample;
+                        }
+                        i++;
+                        iter++;
+                        if(iter >= 100000){
+                            iter = 0;
+                            progress_bar((float)i / (float)total_samples);
                         }
                     }
-                    iter++;
-                    if(iter >= 10000){
-                        iter = 0;
-                        progress_bar((float)i / (float)total_samples);
+                }
+                else if(args[2] == "32x"){
+                    while(cur_sample < samples[0].size() - 3){
+                        cur_sample = i / f;
+                        position = cur_sample - floor(cur_sample);
+                        for(int j = 0; j < samples.size(); j++){
+                            value = optimal32xInterpolate(position, samples[j].begin() + floor(cur_sample - position));
+                            new_samples[j][i] = value;
+                        }
+                        i++;
+                        iter++;
+                        if(iter >= 100000){
+                            iter = 0;
+                            progress_bar((float)i / (float)total_samples);
+                        }
                     }
                 }
                 files[args[0]].setAudioBuffer(new_samples);

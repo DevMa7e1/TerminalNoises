@@ -27,11 +27,10 @@ static void write_callback(struct SoundIoOutStream* outstream, int frame_count_m
         }
 
         if(!frame_count) break;
-
-        for(int frame = 0; frame < frame_count; frame++){
-            for(int channel = 0; channel < layout->channel_count; channel++){
-                float* ptr = (float*)(areas[channel].ptr + areas[channel].step * frame);
-                if(channel < samples->size()){
+        if(samples->size() >= layout->channel_count){
+            for(int frame = 0; frame < frame_count; frame++){
+                for(int channel = 0; channel < layout->channel_count; channel++){
+                    float* ptr = (float*)(areas[channel].ptr + areas[channel].step * frame);
                     if(iterators[channel] < samples->at(channel).size()){
                         *ptr = samples->at(channel)[iterators[channel]];
                         iterators[channel]++;
@@ -40,13 +39,21 @@ static void write_callback(struct SoundIoOutStream* outstream, int frame_count_m
                         *ptr = 0;
                     }
                 }
-                else{
-                    if(iterators.back() < samples->back().size()){
-                        *ptr = samples->back()[iterators.back()];
-                        iterators.back()++;
+            }
+        }
+        else{
+            for(int frame = 0; frame < frame_count; frame++){
+                for(int channel = 0; channel < layout->channel_count; channel++){
+                    float* ptr = (float*)(areas[channel].ptr + areas[channel].step * frame);
+                    int act_ch = channel % iterators.size();
+                    if(iterators[act_ch] < samples->at(act_ch).size()){
+                        *ptr = samples->at(act_ch)[iterators[act_ch]];
                     }
-                    else *ptr = 0;
+                    else{
+                        *ptr = 0;
+                    }
                 }
+                for(int i = 0; i < iterators.size(); i++) iterators[i]++;
             }
         }
         if ((err = soundio_outstream_end_write(outstream))) {
