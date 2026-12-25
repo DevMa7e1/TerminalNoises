@@ -7,6 +7,7 @@
 #include "display.hpp"
 #include "soundout.hpp"
 #include "interpolation.hpp"
+#include <cmath>
 
 #define co std::cout
 #define ci std::cin
@@ -313,6 +314,32 @@ void interpret(std::string cmd){
             files.insert(std::pair<std::string, AudioFile<double>>(args[0] + "+" + args[1], new_file));
         }
     }
+    else if(check_command(iden, "amp", args.size(), 2, 2)){
+        float amplitude;
+        bool is_a_number = false;
+        try{
+            amplitude = std::stof(args[1]);
+            is_a_number = true;
+        }
+        catch(std::invalid_argument){
+            display_error("Syntax error: Argument amplitude is not a number.");
+        }
+        if(is_a_number){
+            std::vector<std::vector<double>::iterator> it;
+            AudioFile<double>::AudioBuffer samples = files[args[0]].samples;
+            it.resize(samples.size());
+            for(int i = 0; i < samples.size(); i++){
+                it[i] = samples[i].begin();
+            }
+            for(int i = 0; i < samples[0].size(); i++){
+                for(int ch = 0; ch < it.size(); ch++){
+                    *it[ch] = std::max(std::min(*it[ch]*amplitude, 1.0), -1.0);
+                    it[ch]++;
+                }
+            }
+            files[args[0]].setAudioBuffer(samples);
+        }
+    }
 
     // Audio playing
     else if(check_command(iden, "play", args.size(), 1, 1)){
@@ -324,6 +351,84 @@ void interpret(std::string cmd){
             if((err = playback(&files[args[0]].samples, files[args[0]].getSampleRate()))){
                 display_error("Hardware/OS Error: An error occured while trying to play audio.");
             }
+        }
+    }
+
+    // Audio generation
+    else if(check_command(iden, "sine", args.size(), 3, 4)){
+        float seconds, freq;
+        int sample_rate = 0;
+        bool are_numbers = false;
+        std::string name;
+        try{
+            seconds = std::stof(args[0]);
+            freq = std::stof(args[1]);
+            if(args.size() == 4){
+                sample_rate = std::stoi(args[3]);
+            }
+            name = args[2];
+            are_numbers = true;
+        }
+        catch(std::invalid_argument){
+            display_error("Argument length / frequency is not a number.");
+        }
+        if(are_numbers){
+            if(sample_rate == 0) sample_rate = 48000;
+            int samples = round(sample_rate * seconds);
+            int factor = (float)sample_rate / freq;
+            std::vector<std::vector<double>> new_buf;
+            new_buf.resize(1);
+            new_buf[0].resize(samples);
+
+            for(int i = 0; i < samples; i++){
+                new_buf[0][i] = std::sin((float)i / factor * M_PI * 2);
+            }
+            AudioFile<double> newfile = AudioFile<double>();
+            newfile.setSampleRate(sample_rate);
+            newfile.setNumChannels(1);
+            newfile.setAudioBuffer(new_buf);
+            newfile.setBitDepth(32);
+            files.insert(std::pair<std::string, AudioFile<double>>(name, newfile));
+        }
+    }
+    else if(check_command(iden, "square", args.size(), 3, 4)){
+        float seconds, freq;
+        int sample_rate = 0;
+        bool are_numbers = false;
+        std::string name;
+        try{
+            seconds = std::stof(args[0]);
+            freq = std::stof(args[1]);
+            if(args.size() == 4){
+                sample_rate = std::stoi(args[3]);
+            }
+            name = args[2];
+            are_numbers = true;
+        }
+        catch(std::invalid_argument){
+            display_error("Argument length / frequency is not a number.");
+        }
+        if(are_numbers){
+            if(sample_rate == 0) sample_rate = 48000;
+            int samples = round(sample_rate * seconds);
+            int factor = (int)sample_rate / freq / 2;
+            std::vector<std::vector<double>> new_buf;
+            new_buf.resize(1);
+            new_buf[0].resize(samples);
+
+            bool val = false;
+            for(int i = 0; i < samples; i++){
+                if(i % factor == 0){
+                    val = !val;
+                }
+                new_buf[0][i] = val * -2 + 1;
+            }
+            AudioFile<double> newfile = AudioFile<double>();
+            newfile.setSampleRate(sample_rate);
+            newfile.setNumChannels(1);
+            newfile.setAudioBuffer(new_buf);
+            newfile.setBitDepth(32);
+            files.insert(std::pair<std::string, AudioFile<double>>(name, newfile));
         }
     }
 
