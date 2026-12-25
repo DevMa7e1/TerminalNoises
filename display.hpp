@@ -12,8 +12,9 @@
 struct termios original_termios;
 struct winsize term_size;
 
-void move_cursor(int row, int column){
-    co << (char)0x1b << '[' << row << ';' << column << 'H' << std::flush;
+void move_cursor(int row, int column, bool flush = true){
+    co << (char)0x1b << '[' << row << ';' << column << 'H';
+    if(flush) co << std::flush;
 }
 
 void deinit_terminal(){

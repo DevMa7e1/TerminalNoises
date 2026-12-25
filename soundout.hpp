@@ -10,8 +10,37 @@
 #include <iostream>
 #include <thread>
 
+#define co std::cout
+
+class TerminalAudioVisualizationDisplay{
+    public:
+        std::vector<double>::iterator stop;
+        int iter = 0;
+        TerminalAudioVisualizationDisplay(std::vector<double>::iterator end){
+            stop = end;
+        }
+        TerminalAudioVisualizationDisplay(){}
+        void refresh(std::vector<double>::iterator it){
+            iter++;
+            if(iter > 4){
+                iter = 0;
+                ioctl(STDIN_FILENO, TIOCGWINSZ, &term_size);
+                if(it < stop) esc("[2J");
+                for(int i = 1; i <= term_size.ws_col; i++){
+                    if(it+i < stop){
+                        move_cursor(round(1.0F + (float)(term_size.ws_row-1) * (1.0F + (float)*(it+i)) / 2.0F), i, false);
+                        co << 'o';
+                    }
+                    else break;
+                }
+                move_cursor(term_size.ws_row, 1);
+            }
+        }
+};
+
 std::vector<std::vector<double>>* samples;
 std::vector<unsigned int> iterators;
+TerminalAudioVisualizationDisplay screen;
 bool paused = false;
 
 static void write_callback(struct SoundIoOutStream* outstream, int frame_count_min, int frame_count_max){
@@ -28,6 +57,8 @@ static void write_callback(struct SoundIoOutStream* outstream, int frame_count_m
             fprintf(stderr, "%s\n", soundio_strerror(err));
             exit(1);
         }
+
+        screen.refresh(samples->at(0).begin() + iterators[0]);
 
         if(!frame_count) break;
         if(samples->size() >= layout->channel_count){
@@ -123,6 +154,8 @@ static int playback(std::vector<std::vector<double>>* _samples, unsigned int sam
     outstream->sample_rate = sample_rate;
     outstream->name = "TerminalNoises Sound Playback";
 
+    screen = TerminalAudioVisualizationDisplay(_samples->at(0).end());
+
     if((err = soundio_outstream_open(outstream))){
         fprintf(stderr, "Unable to open device: %s", soundio_strerror(err));
         return 1;
@@ -146,6 +179,7 @@ static int playback(std::vector<std::vector<double>>* _samples, unsigned int sam
     else if(checker.joinable()) checker.join();
     soundio_device_unref(device);
     soundio_destroy(soundio);
+    esc("[2J");
 
     return 0;
 }
