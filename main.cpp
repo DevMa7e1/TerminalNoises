@@ -448,22 +448,113 @@ int main(){
 
     char c;
     std::string cmd;
-    while(read(STDIN_FILENO, &c, 1) == 1 && c != 27){
+    unsigned int modify = 0;
+    while(read(STDIN_FILENO, &c, 1) == 1){
         if(c == '\n'){
+            co << std::endl << std::endl << cmd << std::endl;
             if(cmd == "exit") break;
             else interpret(cmd);
             co << (char)0x1b << "[2K\r" << prompt << std::flush;
             cmd.clear();
+            modify = 0;
         }
         else if(c == 0x7F){
-            if(!cmd.empty()){
-                co << (char)0x1b << "[1D" << ' ' << (char)0x1b << "[1D" << std::flush;
-                cmd.erase(cmd.size()-1);
+            if(modify < cmd.size()){
+                if(modify > 0){
+                    std::string new_cmd;
+                    for(auto it = cmd.begin(); it < cmd.begin()+modify - 1; it++){
+                        new_cmd += *it;
+                    }
+                    esc("[1D");
+                    esc("7");
+                    esc("[0J");
+                    for(auto it = cmd.begin() + modify; it < cmd.end(); it++){
+                        new_cmd += *it;
+                        co << *it;
+                    }
+                    esc("8");
+                    co << std::flush;
+                    cmd = new_cmd;
+                    modify--;
+                }
+            }
+            else{
+                if(!cmd.empty()){
+                    co << (char)0x1b << "[1D" << ' ' << (char)0x1b << "[1D" << std::flush;
+                    cmd.erase(cmd.size()-1);
+                    modify--;
+                }
             }
         }
+        else if(c == 27){
+            fd_set set;
+            FD_ZERO(&set);
+            FD_SET(STDIN_FILENO, &set);
+            struct timeval timeout;
+            timeout.tv_sec = 0;
+            timeout.tv_usec = 0;
+            int s = select(1, &set, NULL, NULL, &timeout);
+            std::vector<char> seq;
+            if(s == 1){
+                while(s == 1){
+                    read(STDIN_FILENO, &c, 1);
+                    seq.push_back(c);
+                    s = select(1, &set, NULL, NULL, &timeout);
+                }
+                if(seq.size() > 0 && seq[0] == '['){
+                    if(seq.size() == 2){
+                        switch (seq[1])
+                        {
+                        case 'A':
+                            break;
+                        case 'B':
+                            break;
+                        case 'C':
+                            if(modify < cmd.size()){
+                                modify++;
+                                esc("[1C");
+                                co << std::flush;
+                            }
+                            break;
+                        case 'D':
+                            if(modify > 0){
+                                modify--;
+                                esc("[1D");
+                                co << std::flush;
+                            }
+                            break;
+                        default:
+                            break;
+                        }
+                    }
+                }
+            }
+            else if(s == 0) break;
+        }
         else{
-            cmd += c;
-            co << c << std::flush;
+            std::string new_cmd;
+            if(modify < cmd.size()){
+                for(auto it = cmd.begin(); it < cmd.begin()+modify; it++){
+                    new_cmd += *it;
+                }
+                esc("7");
+                esc("[0J");
+                new_cmd += c;
+                co << c;
+                for(auto it = cmd.begin() + modify; it != cmd.end(); it++){
+                    new_cmd += *it;
+                    co << *it;
+                }
+                esc("8");
+                esc("[1C");
+                co << std::flush;
+                cmd = new_cmd;
+            }
+            else{
+                cmd += c;
+                co << c << std::flush;
+            }
+            modify++;
         }
     }
     co << std::endl;
