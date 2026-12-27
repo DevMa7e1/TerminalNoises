@@ -8,6 +8,8 @@
 #include "soundout.hpp"
 #include "interpolation.hpp"
 #include <cmath>
+#include <thread>
+#include <chrono>
 
 #define co std::cout
 #define ci std::cin
@@ -60,8 +62,27 @@ class SampleRateChanger{
         }
 };
 
+bool done_spinning = false;
+void spinning_thing(){
+    const char stages[4] = {'|', '/', '-', '\\'};
+    unsigned short stage = 0;
+    using namespace std::chrono_literals;
+    {
+        while(!done_spinning){
+            esc("7");
+            move_cursor(term_size.ws_row, 1);
+            co << stages[stage] << std::flush;
+            std::this_thread::sleep_for(100ms);
+            stage = (stage + 1) % 4;
+            esc("8");
+        }
+    }
+}
+
 void interpret(std::string cmd){
     clear_screen();
+    done_spinning = false;
+    auto spinny = std::thread(spinning_thing);
     std::string iden;
     bool iden_full = false;
     std::vector<std::string> args;
@@ -395,6 +416,8 @@ void interpret(std::string cmd){
             display_error("Error: Audio with name " + args[0] + " is not loaded.");
         }
         else{
+            done_spinning = true;
+            spinny.join();
             int err;
             if((err = playback(&files[args[0]].samples, files[args[0]].getSampleRate()))){
                 display_error("Hardware/OS Error: An error occured while trying to play audio.");
@@ -483,6 +506,10 @@ void interpret(std::string cmd){
     // Misc.
     else if(check_command(iden, "clear", args.size(), 0, 0)){
         clear_screen();
+    }
+    if(!done_spinning){
+        done_spinning = true;
+        spinny.join();
     }
 }
 
