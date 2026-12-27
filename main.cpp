@@ -40,14 +40,14 @@ class SampleRateChanger{
             for(int i = 0; i < samples->size(); i++) new_samples[i].resize(total_samples);
             double value;
             int i = 0;
-            int position;
-            float cur_sample = i / f;
+            float position;
+            float cur_sample = (float)i / f;
             while(cur_sample < 3){
                 i++;
                 cur_sample = i / f;
             }
             while(cur_sample < samples->at(0).size() - 3){
-                cur_sample = i / f;
+                cur_sample = (float)i / f;
                 position = cur_sample - floor(cur_sample);
                 for(int j = 0; j < samples->size(); j++){
                     value = optimal2xInterpolate(position, samples->at(j).begin() + floor(cur_sample - position));
@@ -61,6 +61,7 @@ class SampleRateChanger{
 };
 
 void interpret(std::string cmd){
+    clear_screen();
     std::string iden;
     bool iden_full = false;
     std::vector<std::string> args;
@@ -153,15 +154,15 @@ void interpret(std::string cmd){
                 double value;
                 int iter = 0;
                 int i = 0;
-                int position;
-                float cur_sample = i / f;
+                float position;
+                float cur_sample = (float)i / f;
                 while(cur_sample < 3){
                     i++;
                     cur_sample = i / f;
                 }
                 if(args.size() == 2){
                     while(cur_sample < samples[0].size() - 3){
-                        cur_sample = i / f;
+                        cur_sample = (float)i / f;
                         position = cur_sample - floor(cur_sample);
                         for(int j = 0; j < samples.size(); j++){
                             value = optimal2xInterpolate(position, samples[j].begin() + floor(cur_sample - position));
@@ -486,6 +487,8 @@ void interpret(std::string cmd){
 }
 
 int main(){
+    std::vector<std::string> previous_commands;
+    unsigned int current_command = 0;
     init_terminal();
 
     const char prompt[] = "TerminalNoises> ";
@@ -499,7 +502,14 @@ int main(){
     while(read(STDIN_FILENO, &c, 1) == 1){
         if(c == '\n'){
             if(cmd == "exit") break;
-            else interpret(cmd);
+            else{
+                co << '\r' << std::flush;
+                if(cmd != ""){
+                    previous_commands.push_back(cmd);
+                    current_command = previous_commands.size();
+                    interpret(cmd);
+                }
+            }
             co << (char)0x1b << "[2K\r" << prompt << std::flush;
             cmd.clear();
             modify = 0;
@@ -552,8 +562,30 @@ int main(){
                         switch (seq[1])
                         {
                         case 'A':
+                            if(current_command >= 0){
+                                if(current_command > 0) current_command--;
+                                esc("[2K");
+                                co << '\r';
+                                co << prompt;
+                                co << previous_commands[current_command];
+                                co << std::flush;
+                                cmd = previous_commands[current_command];
+                            }
                             break;
                         case 'B':
+                            if(current_command < previous_commands.size()){
+                                current_command++;
+                                if(current_command != previous_commands.size()){
+                                    esc("[2K");
+                                    co << '\r' << prompt << previous_commands[current_command] << std::flush;
+                                    cmd = previous_commands[current_command];
+                                }
+                                else{
+                                    esc("[2K");
+                                    cmd = "";
+                                    co << '\r' << prompt << std::flush;
+                                }
+                            }
                             break;
                         case 'C':
                             if(modify < cmd.size()){
