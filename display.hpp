@@ -104,7 +104,9 @@ void display_error(const char* error){
     co.flush();
 }
 
+bool write_lock = false;
 void progress_bar(float progress){
+    write_lock = true;
     co << (char)0x1b << "7" << std::flush;
     co << (char)0x1b << "[2A" << (char)0x1b << "[1G" << "[" << (char)0x1b << "[42m";
     int scaled = round(progress*(term_size.ws_col-2));
@@ -116,6 +118,7 @@ void progress_bar(float progress){
         co << " ";
     }
     co << "]" << (char)0x1b << "8" << std::flush;
+    write_lock = false;
 }
 
 void clear_progress(){

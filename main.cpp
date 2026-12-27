@@ -10,6 +10,7 @@
 #include <cmath>
 #include <thread>
 #include <chrono>
+#include <fstream>
 
 #define co std::cout
 #define ci std::cin
@@ -70,17 +71,21 @@ void spinning_thing(){
     {
         while(!done_spinning){
             esc("7");
-            move_cursor(term_size.ws_row, 1);
+            while(write_lock);
+            move_cursor(term_size.ws_row-1, 1);
             co << stages[stage] << std::flush;
             std::this_thread::sleep_for(100ms);
             stage = (stage + 1) % 4;
             esc("8");
         }
     }
+    move_cursor(term_size.ws_row-1, 1);
+    co << " ";
+    co << std::flush;
+    move_cursor(term_size.ws_row, 1);
 }
 
 void interpret(std::string cmd){
-    clear_screen();
     done_spinning = false;
     auto spinny = std::thread(spinning_thing);
     std::string iden;
@@ -130,6 +135,7 @@ void interpret(std::string cmd){
     else if(check_command(iden, "ls", args.size(), 0, 0)){
         for(auto [name, file]: files){
             esc("[2K\r");
+            co << " - ";
             esc("[32m");
             co << name;
             esc("[39m");
@@ -139,7 +145,6 @@ void interpret(std::string cmd){
             esc("[39m");
             co << round((float)file.samples[0].size() / (float)file.getSampleRate() * 100) / 100 << "s\n";
         }
-        co << std::flush;
     }
     else if(check_command(iden, "unload", args.size(), 1, 1)){
         if(!files.count(args[0]))
@@ -507,18 +512,58 @@ void interpret(std::string cmd){
     else if(check_command(iden, "clear", args.size(), 0, 0)){
         clear_screen();
     }
+    else if(check_command(iden, "rename", args.size(), 2, 2)){
+        if(!files.count(args[0])){
+            display_error("Error: Audio with name " + args[0] + " is not loaded.");
+        }
+        else{
+            AudioFile<double> file = files[args[0]];
+            files.erase(args[0]);
+            files.insert(std::pair<std::string, AudioFile<double>>(args[1], file));
+        }
+    }
+    else if(check_command(iden, "copy", args.size(), 2, 2)){
+        if(!files.count(args[0])){
+            display_error("Error: Audio with name " + args[0] + " is not loaded.");
+        }
+        else{
+            AudioFile<double> file = files[args[0]];
+            files.insert(std::pair<std::string, AudioFile<double>>(args[1], file));
+        }
+    }
+
     if(!done_spinning){
         done_spinning = true;
         spinny.join();
     }
 }
 
-int main(){
+int main(int argc, char** argv){
     std::vector<std::string> previous_commands;
     unsigned int current_command = 0;
     init_terminal();
 
     const char prompt[] = "TerminalNoises> ";
+
+    move_cursor(term_size.ws_row, 1);
+    co << prompt << std::flush;
+
+    if(argc == 2){
+        if(std::filesystem::exists(argv[1]) && std::filesystem::is_regular_file(argv[1])){
+            std::ifstream script(argv[1]);
+            std::string line;
+            while(std::getline(script, line)){
+                if(line == "exit") return 0;
+                else if(line != ""){
+                    previous_commands.push_back(line);
+                    current_command = previous_commands.size();
+                    clear_screen();
+                    co << '\r' << prompt << line << std::flush;
+                    interpret(line);
+                }
+            }
+        }
+    }
 
     move_cursor(term_size.ws_row, 1);
     co << prompt << std::flush;
@@ -534,6 +579,8 @@ int main(){
                 if(cmd != ""){
                     previous_commands.push_back(cmd);
                     current_command = previous_commands.size();
+                    clear_screen();
+                    co << '\r' << prompt << cmd << std::flush;
                     interpret(cmd);
                 }
             }
