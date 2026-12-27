@@ -41,24 +41,65 @@ void esc(const char* code){
     co << (char)0x1b << code;
 }
 
+void internal_error(std::string error){
+    std::vector<std::string> lines = {""};
+    std::string word = "";
+    int i = 0;
+    while(i < error.size()){
+        if(error[i] == ' '){
+            if(lines.back().size() + word.size() >= 30){
+                lines.push_back(word+' ');
+            }
+            else{
+                lines.back() += word;
+                if(lines.back().size() < 29) lines.back() += ' ';
+            }
+            word.clear();
+        }
+        else word += error[i];
+        i++;
+    }
+    if(lines.back().size() + word.size() >= 30){
+        lines.push_back(word);
+    }
+    else{
+        lines.back() += word;
+    }
+    move_cursor(term_size.ws_row / 2 - lines.size(), term_size.ws_col / 2 - 30);
+    co << "-----------------------------";
+    esc("[41m");
+    unsigned int cline = 1;
+    for(auto line: lines){
+        move_cursor(term_size.ws_row / 2 - lines.size() + cline, term_size.ws_col / 2 - 30);
+        for(int _ = 0; _ < (30-line.size())/2; _++) co << ' ';
+        co << line;
+        for(int _ = (30-line.size())/2 + line.size(); _ < 29; _++) co << ' ';
+        co << '\n';
+        cline++;
+    }
+    move_cursor(term_size.ws_row / 2 - lines.size() + cline, term_size.ws_col / 2 - 30);
+    co << "                      [Ok]   \n";
+    cline++;
+    move_cursor(term_size.ws_row / 2 - lines.size() + cline, term_size.ws_col / 2 - 30);
+    esc("[49m");
+    co << "-----------------------------";
+    move_cursor(term_size.ws_row / 2 - lines.size() + cline - 1, term_size.ws_col / 2 - 6);
+    co << std::flush;
+    char c;
+    read(STDIN_FILENO, &c, 1);
+    clear_screen();
+}
+
 void display_error(std::string error){
     esc("7");
-    move_cursor(term_size.ws_row-3, 1);
-    esc("[2K");
-    esc("[31m");
-    co << error;
-    esc("[39m");
+    internal_error(error);
     esc("8");
     co.flush();
 }
 
 void display_error(const char* error){
     esc("7");
-    move_cursor(term_size.ws_row-3, 1);
-    esc("[2K");
-    esc("[31m");
-    co << error;
-    esc("[39m");
+    internal_error(error);
     esc("8");
     co.flush();
 }

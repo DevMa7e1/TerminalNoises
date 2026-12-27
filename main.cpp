@@ -23,6 +23,43 @@ std::vector<double>* get_at_or_back(std::vector<std::vector<double>>* vptr, unsi
     }
 }
 
+class SampleRateChanger{
+    std::vector<std::vector<double>>* samples;
+    unsigned int native_sample_rate;
+    public:
+        SampleRateChanger(std::vector<std::vector<double>>* buffer, unsigned int sample_rate){
+            samples = buffer;
+            native_sample_rate = sample_rate;
+        }
+        std::vector<std::vector<double>> change(unsigned int requested_sample_rate){
+            std::vector<std::vector<double>> new_samples;
+            new_samples.resize(samples->size());
+
+            int total_samples = round((float)samples->at(0).size() / (float)native_sample_rate * (float)requested_sample_rate);
+            float f = (float)requested_sample_rate / (float)native_sample_rate;
+            for(int i = 0; i < samples->size(); i++) new_samples[i].resize(total_samples);
+            double value;
+            int i = 0;
+            int position;
+            float cur_sample = i / f;
+            while(cur_sample < 3){
+                i++;
+                cur_sample = i / f;
+            }
+            while(cur_sample < samples->at(0).size() - 3){
+                cur_sample = i / f;
+                position = cur_sample - floor(cur_sample);
+                for(int j = 0; j < samples->size(); j++){
+                    value = optimal2xInterpolate(position, samples->at(j).begin() + floor(cur_sample - position));
+                    if(i >= new_samples[j].size()) co << std::endl << i << ' ' << new_samples[j].size() << std::endl;
+                    new_samples[j][i] = value;
+                }
+                i++;
+            }
+            return new_samples;
+        }
+};
+
 void interpret(std::string cmd){
     std::string iden;
     bool iden_full = false;
@@ -273,6 +310,16 @@ void interpret(std::string cmd){
         else{
             AudioFile<double>::AudioBuffer* first = &files[args[0]].samples;
             AudioFile<double>::AudioBuffer* second = &files[args[1]].samples;
+            if(files[args[0]].getSampleRate() > files[args[1]].getSampleRate()){
+                SampleRateChanger second_convert(second, files[args[1]].getSampleRate());
+                files[args[1]].setAudioBuffer(second_convert.change(files[args[0]].getSampleRate()));
+                files[args[1]].setSampleRate(files[args[0]].getSampleRate());
+            }
+            else if(files[args[0]].getSampleRate() < files[args[1]].getSampleRate()){
+                SampleRateChanger first_convert(first, files[args[0]].getSampleRate());
+                files[args[0]].setAudioBuffer(first_convert.change(files[args[1]].getSampleRate()));
+                files[args[0]].setSampleRate(files[args[1]].getSampleRate());
+            }
 
             unsigned int smallest = std::min(first->at(0).size(), second->at(0).size());
             unsigned int biggest = std::max(first->at(0).size(), second->at(0).size());
@@ -451,7 +498,6 @@ int main(){
     unsigned int modify = 0;
     while(read(STDIN_FILENO, &c, 1) == 1){
         if(c == '\n'){
-            co << std::endl << std::endl << cmd << std::endl;
             if(cmd == "exit") break;
             else interpret(cmd);
             co << (char)0x1b << "[2K\r" << prompt << std::flush;

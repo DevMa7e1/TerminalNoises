@@ -183,5 +183,9 @@ static int playback(std::vector<std::vector<double>>* _samples, unsigned int sam
 
     return 0;
 }
-
+#else
+static int playback(std::vector<std::vector<double>>* _samples, unsigned int sample_rate){
+    display_error("This TerminalNoises binary has been build without playback support!");
+    return 0;
+}
 #endif
