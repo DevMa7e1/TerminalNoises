@@ -88,6 +88,7 @@ void spinning_thing(){
 void interpret(std::string cmd){
     done_spinning = false;
     auto spinny = std::thread(spinning_thing);
+    pass_spinny(&spinny);
     std::string iden;
     bool iden_full = false;
     std::vector<std::string> args;
@@ -133,6 +134,8 @@ void interpret(std::string cmd){
 
     // Loaded audio operations
     else if(check_command(iden, "ls", args.size(), 0, 0)){
+        done_spinning = true;
+        spinny.join();
         for(auto [name, file]: files){
             esc("[2K\r");
             co << " - ";
@@ -198,7 +201,7 @@ void interpret(std::string cmd){
                         iter++;
                         if(iter >= 100000){
                             iter = 0;
-                            progress_bar((float)i / (float)total_samples);
+                            //progress_bar((float)i / (float)total_samples);
                         }
                     }
                 }
@@ -516,6 +519,9 @@ void interpret(std::string cmd){
         if(!files.count(args[0])){
             display_error("Error: Audio with name " + args[0] + " is not loaded.");
         }
+        if(files.count(args[1])){
+            display_error("Error: Audio with name " + args[0] + " already exists.");
+        }
         else{
             AudioFile<double> file = files[args[0]];
             files.erase(args[0]);
@@ -534,19 +540,17 @@ void interpret(std::string cmd){
 
     if(!done_spinning){
         done_spinning = true;
-        spinny.join();
     }
+    if(spinny.joinable()) spinny.join();
 }
 
 int main(int argc, char** argv){
     std::vector<std::string> previous_commands;
     unsigned int current_command = 0;
-    init_terminal();
+    init_terminal(&done_spinning);
+    refresh_terminal_size();
 
     const char prompt[] = "TerminalNoises> ";
-
-    move_cursor(term_size.ws_row, 1);
-    co << prompt << std::flush;
 
     if(argc == 2){
         if(std::filesystem::exists(argv[1]) && std::filesystem::is_regular_file(argv[1])){
@@ -571,8 +575,10 @@ int main(int argc, char** argv){
     char c;
     std::string cmd;
     unsigned int modify = 0;
-    while(read(STDIN_FILENO, &c, 1) == 1){
-        if(c == '\n'){
+    while(1){
+        c = universal_get_character();
+        if(c == 3) break;
+        else if(c == '\n' || c == '\r'){
             if(cmd == "exit") break;
             else{
                 co << '\r' << std::flush;
@@ -588,7 +594,7 @@ int main(int argc, char** argv){
             cmd.clear();
             modify = 0;
         }
-        else if(c == 0x7F){
+        else if(c == 0x7F || c == 0x08){
             if(modify < cmd.size()){
                 if(modify > 0){
                     std::string new_cmd;
@@ -616,6 +622,57 @@ int main(int argc, char** argv){
                 }
             }
         }
+        #if defined(__WIN32__)
+        else if(c == -32){
+            c = universal_get_character();
+            if(c == 'H' || c == 'P' || c == 'K' || c == 'M'){
+            switch (c) {
+                case 'H':
+                    if(current_command >= 0){
+                        if(current_command > 0) current_command--;
+                        esc("[2K");
+                        co << '\r';
+                        co << prompt;
+                        co << previous_commands[current_command];
+                        co << std::flush;
+                        cmd = previous_commands[current_command];
+                    }
+                    break;
+                case 'P':
+                    if(current_command < previous_commands.size()){
+                        current_command++;
+                        if(current_command != previous_commands.size()){
+                            esc("[2K");
+                            co << '\r' << prompt << previous_commands[current_command] << std::flush;
+                            cmd = previous_commands[current_command];
+                        }
+                        else{
+                            esc("[2K");
+                            cmd = "";
+                            co << '\r' << prompt << std::flush;
+                        }
+                    }
+                    break;
+                case 'M':
+                    if(modify < cmd.size()){
+                        modify++;
+                        esc("[1C");
+                        co << std::flush;
+                    }
+                    break;
+                case 'K':
+                    if(modify > 0){
+                        modify--;
+                        esc("[1D");
+                        co << std::flush;
+                    }
+                    break;
+                default:
+                    break;
+                }
+            }
+        }
+        #else
         else if(c == 27){
             fd_set set;
             FD_ZERO(&set);
@@ -627,7 +684,7 @@ int main(int argc, char** argv){
             std::vector<char> seq;
             if(s == 1){
                 while(s == 1){
-                    read(STDIN_FILENO, &c, 1);
+                    auto _ = read(STDIN_FILENO, &c, 1);
                     seq.push_back(c);
                     s = select(1, &set, NULL, NULL, &timeout);
                 }
@@ -683,6 +740,7 @@ int main(int argc, char** argv){
             }
             else if(s == 0) break;
         }
+        #endif
         else{
             std::string new_cmd;
             if(modify < cmd.size()){

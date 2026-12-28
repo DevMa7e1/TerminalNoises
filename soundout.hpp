@@ -22,18 +22,37 @@ class TerminalAudioVisualizationDisplay{
         TerminalAudioVisualizationDisplay(){}
         void refresh(std::vector<double>::iterator it){
             iter++;
+            #if defined(__WIN32__)
+            if(iter > 16){
+            #else
             if(iter > 4){
-                iter = 0;
-                ioctl(STDIN_FILENO, TIOCGWINSZ, &term_size);
-                if(it < stop) esc("[2J");
-                for(int i = 1; i <= term_size.ws_col; i++){
-                    if(it+i < stop){
-                        move_cursor(round(1.0F + (float)(term_size.ws_row-1) * (1.0F + (float)*(it+i)) / 2.0F), i, false);
-                        co << 'o';
+            #endif
+                if(term_size.ws_col > 100){
+                    iter = 0;
+                    refresh_terminal_size();
+                    if(it < stop) esc("[2J");
+                    for(int i = 1; i <= term_size.ws_col; i += 4){
+                        if(it+i < stop){
+                            move_cursor(round(1.0F + (float)(term_size.ws_row-1) * (1.0F + (float)*(it+i)) / 2.0F), i, false);
+                            co << 'o' << 'o' << 'o' << 'o';
+                        }
+                        else break;
                     }
-                    else break;
+                    move_cursor(term_size.ws_row, 1);
                 }
-                move_cursor(term_size.ws_row, 1);
+                else{
+                    iter = 0;
+                    refresh_terminal_size();
+                    if(it < stop) esc("[2J");
+                    for(int i = 1; i <= term_size.ws_col; i++){
+                        if(it+i < stop){
+                            move_cursor(round(1.0F + (float)(term_size.ws_row-1) * (1.0F + (float)*(it+i)) / 2.0F), i, false);
+                            co << 'o';
+                        }
+                        else break;
+                    }
+                    move_cursor(term_size.ws_row, 1);
+                }
             }
         }
 };
@@ -57,8 +76,6 @@ static void write_callback(struct SoundIoOutStream* outstream, int frame_count_m
             fprintf(stderr, "%s\n", soundio_strerror(err));
             exit(1);
         }
-
-        screen.refresh(samples->at(0).begin() + iterators[0]);
 
         if(!frame_count) break;
         if(samples->size() >= layout->channel_count){
@@ -94,13 +111,17 @@ static void write_callback(struct SoundIoOutStream* outstream, int frame_count_m
             fprintf(stderr, "%s\n", soundio_strerror(err));
             exit(1);
         }
+
+        screen.refresh(samples->at(0).begin() + iterators[0]);
+
         frames_left -= frame_count;
     }
 }
 
 static void check_for_interaction(struct SoundIoOutStream* outstream, struct SoundIo* soundio){
     char c;
-    while(read(STDIN_FILENO, &c, 1) == 1){
+    while(1){
+        c = universal_get_character();
         if(c == 27){
             int val = 1;
             outstream->userdata = &val;

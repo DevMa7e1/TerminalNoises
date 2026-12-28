@@ -1,31 +1,125 @@
 #include <iostream>
-#include <termios.h>
 #include <unistd.h>
 #include <stdlib.h>
-#include <sys/ioctl.h>
 #include <string>
 #include <cmath>
+#include <thread>
 
 #define co std::cout
 #define ci std::cin
 
-struct termios original_termios;
-struct winsize term_size;
+struct winsize_uni{
+    unsigned int ws_col;
+    unsigned int ws_row;
+};
+
+struct winsize_uni term_size;
+bool* done_spinning_int;
+std::thread* spinny_ptr;
 
 void move_cursor(int row, int column, bool flush = true){
     co << (char)0x1b << '[' << row << ';' << column << 'H';
     if(flush) co << std::flush;
 }
 
+#if defined (__WIN32__)
+#include <windows.h>
+void refresh_terminal_size(){
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    int columns, rows;
+
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    columns = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+
+    term_size.ws_col = columns;
+    term_size.ws_row = rows;
+}
+#else
+#include <sys/ioctl.h>
+struct winsize term_size_unix;
+void refresh_terminal_size(){
+    ioctl(STDIN_FILENO, TIOCGWINSZ, &term_size_unix);
+    term_size.ws_col = term_size_unix.ws_col;
+    term_size.ws_row = term_size_unix.ws_row;
+}
+#endif
+
+void clear_screen(){
+    refresh_terminal_size();
+    co << (char)0x1b << "[2J" << std::flush;
+}
+
+void pass_spinny(std::thread* spinny_pointer){
+    spinny_ptr = spinny_pointer;
+}
+
+#if defined (__WIN32__)
+#include <conio.h>
+#define universal_get_character getch
+int init_terminal(bool* done_spinning_internal){
+    done_spinning_int = done_spinning_internal;
+    HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (hOut == INVALID_HANDLE_VALUE)
+    {
+        return false;
+    }
+    HANDLE hIn = GetStdHandle(STD_INPUT_HANDLE);
+    if (hIn == INVALID_HANDLE_VALUE)
+    {
+        return false;
+    }
+
+    DWORD dwOriginalOutMode = 0;
+    DWORD dwOriginalInMode = 0;
+    if (!GetConsoleMode(hOut, &dwOriginalOutMode))
+    {
+        return false;
+    }
+    if (!GetConsoleMode(hIn, &dwOriginalInMode))
+    {
+        return false;
+    }
+
+    DWORD dwRequestedOutModes = ENABLE_VIRTUAL_TERMINAL_PROCESSING | DISABLE_NEWLINE_AUTO_RETURN;
+    DWORD dwRequestedInModes = ENABLE_VIRTUAL_TERMINAL_INPUT;
+
+    DWORD dwOutMode = dwOriginalOutMode | dwRequestedOutModes;
+    if (!SetConsoleMode(hOut, dwOutMode))
+    {
+        // we failed to set both modes, try to step down mode gracefully.
+        dwRequestedOutModes = ENABLE_VIRTUAL_TERMINAL_PROCESSING;
+        dwOutMode = dwOriginalOutMode | dwRequestedOutModes;
+        if (!SetConsoleMode(hOut, dwOutMode))
+        {
+            // Failed to set any VT mode, can't do anything here.
+            return -1;
+        }
+    }
+
+    DWORD dwInMode = dwOriginalInMode | dwRequestedInModes;
+    if (!SetConsoleMode(hIn, dwInMode))
+    {
+        // Failed to set VT input mode, can't do anything here.
+        return -1;
+    }
+
+    return 0;
+}
+#else
+char universal_get_character(){
+    char c;
+    auto _ = read(STDIN_FILENO, &c, 1);
+    return c;
+}
+#include <termios.h>
+struct termios original_termios;
 void deinit_terminal(){
     tcsetattr(STDIN_FILENO, TCSAFLUSH, &original_termios);
 }
 
-void clear_screen(){
-    co << (char)0x1b << "[2J" << std::flush;
-}
-
-void init_terminal(){
+void init_terminal(bool* done_spinning_internal){
+    done_spinning_int = done_spinning_internal;
     struct termios raw;
     tcgetattr(STDIN_FILENO, &raw);
     original_termios = raw;
@@ -34,14 +128,17 @@ void init_terminal(){
     raw.c_lflag &= ~(ECHO | ICANON);
     tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw);
     clear_screen();
-    ioctl(STDIN_FILENO, TIOCGWINSZ, &term_size);
+    refresh_terminal_size();
 }
+#endif
 
 void esc(const char* code){
     co << (char)0x1b << code;
 }
 
 void internal_error(std::string error){
+    *done_spinning_int = true;
+    if(spinny_ptr->joinable()) spinny_ptr->join();
     std::vector<std::string> lines = {""};
     std::string word = "";
     int i = 0;
@@ -85,8 +182,7 @@ void internal_error(std::string error){
     co << "-----------------------------";
     move_cursor(term_size.ws_row / 2 - lines.size() + cline - 1, term_size.ws_col / 2 - 6);
     co << std::flush;
-    char c;
-    read(STDIN_FILENO, &c, 1);
+    char _ = universal_get_character();
     clear_screen();
 }
 
