@@ -33,8 +33,13 @@ class TerminalAudioVisualizationDisplay{
                     if(it < stop) esc("[2J");
                     for(int i = 1; i <= term_size.ws_col; i += 4){
                         if(it+i < stop){
-                            move_cursor(round(1.0F + (float)(term_size.ws_row-1) * (1.0F + (float)*(it+i)) / 2.0F), i, false);
-                            co << 'o' << 'o' << 'o' << 'o';
+                            move_cursor_no_flush(round(1.0F + (float)(term_size.ws_row-1) * (1.0F + (float)*(it+i)) / 2.0F), i);
+                            if(i+4 < term_size.ws_col)
+                                co << 'o' << 'o' << 'o' << 'o';
+                            else{
+                                for(int t = i; t <= term_size.ws_col; t++) co << 'o';
+                                break;
+                            }
                         }
                         else break;
                     }
@@ -46,7 +51,7 @@ class TerminalAudioVisualizationDisplay{
                     if(it < stop) esc("[2J");
                     for(int i = 1; i <= term_size.ws_col; i++){
                         if(it+i < stop){
-                            move_cursor(round(1.0F + (float)(term_size.ws_row-1) * (1.0F + (float)*(it+i)) / 2.0F), i, false);
+                            move_cursor_no_flush(round(1.0F + (float)(term_size.ws_row-1) * (1.0F + (float)*(it+i)) / 2.0F), i);
                             co << 'o';
                         }
                         else break;

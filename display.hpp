@@ -17,9 +17,13 @@ struct winsize_uni term_size;
 bool* done_spinning_int;
 std::thread* spinny_ptr;
 
-void move_cursor(int row, int column, bool flush = true){
+void move_cursor(int row, int column){
     co << (char)0x1b << '[' << row << ';' << column << 'H';
-    if(flush) co << std::flush;
+    co << std::flush;
+}
+
+void move_cursor_no_flush(int row, int column){
+    co << (char)0x1b << '[' << row << ';' << column << 'H';
 }
 
 #if defined (__WIN32__)

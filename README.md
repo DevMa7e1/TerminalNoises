@@ -1,7 +1,9 @@
 # TerminalNoises
 <blockquote><i>Ever needed to edit audio from the terminal?</i></blockquote>
 
-TerminalNoises is a command utility made for editing audio quickly, in various ways.
+TerminalNoises is a command-line utility made for editing audio quickly, in various ways.
+
+<img width="400" src="https://github.com/user-attachments/assets/b6475ca6-09d4-49f5-adb8-66001f7916ba" />
 
 ## How to use TerminalNoises
 When you first run the program, you're going to be met with a simple prompt at the bottom of the terminal:
@@ -54,6 +56,9 @@ If you want to save this sound as a file, you can use the command `save C+D+E+F+
 > [!IMPORTANT]  
 > To stop playback, press Esc.
 
+> [!NOTE]  
+> If you are experiencing jitters when playing sound, try reducing the size of the terminal emulator window.
+
 ### How to run a .noise script
 To run a .noise script, pass it as an argument when running the **noises**(.exe) executable from the command line, or drag it onto the executable. 
 
@@ -76,16 +81,15 @@ To run a .noise script, pass it as an argument when running the **noises**(.exe)
 | **padright** | name, length | Pad **name** with **length** seconds of silence from the right |
 | **mix** | name1, name2 | Mix **name1** and **name2** together. The sample rate of the resulting audio is the biggest out of the two. |
 | **amp** | name, amplitude | Modify the amplitude of the sound by **amplitude** times |
-| **play** | name | Plays **name** (if TerminalNoises has been build with playback support). Pressing the space bar pauses playback. Pressing Esc stops playback. Once the audio is done playing, Esc still needs to be pressed in order to return to the command line. |
-| **sine** | length, frequency, name, *sample rate* | Generates a **length** second long sine wave with the frequency **frequency** as **name**. Optionally, you can specify its sample rate by passing the **sample_rate** parameter. By default, it is 48000 samples per second. |
-| **square** | length, frequency, name, *sample rate* | Generates a **length** second long square wave with the frequency **frequency** as **name**. Optionally, you can specify its sample rate by passing the **sample_rate** parameter. By default, it is 48000 samples per second. |
+| **play** | name | Plays **name** (if TerminalNoises has been build with playback support). Pressing the Space bar pauses playback. Pressing Esc stops playback. Once the audio is done playing, Esc still needs to be pressed in order to return to the command line. |
+| **sine** | length, frequency, name, *sample rate* | Generates a **length** second(s) long sine wave with the frequency **frequency** as **name**. Optionally, you can specify its sample rate by passing the **sample_rate** parameter. By default, it is 48000 samples per second. |
+| **square** | length, frequency, name, *sample rate* | Generates a **length** second(s) long square wave with the frequency **frequency** as **name**. Optionally, you can specify its sample rate by passing the **sample_rate** parameter. By default, it is 48000 samples per second. |
 | **clear** | | Clears the terminal |
 | **rename** | name, new_name | Renames **name** to **new_name** |
 | **copy** | name, new_name | Copies **name** to **new_name** |
 
 ## How to build TerminalNoises
 ### Linux:
-* Open a terminal emulator
 * Install all dependencies
     * Debian (and Debian-based, e.g. Ubuntu):
 
@@ -106,6 +110,7 @@ To run a .noise script, pass it as an argument when running the **noises**(.exe)
     * [directly from Github as a zip](https://github.com/DevMa7e1/TerminalNoises/archive/refs/heads/main.zip) and unzip it \
         **OR**
     * with git: `git clone https://github.com/DevMa7e1/TerminalNoises.git`
+    * Download **AudioFile.h** from [the AudioFile repository](https://github.com/adamstark/AudioFile) and place it in the folder that contains the source code
 * Build TerminalNoises
     * Open a terminal inside of the folder that contains the source code
     * Identify the location of the installed `libsoundio.a` with the command `find /usr -name "libsoundio.a"`. You should either get the path `/usr/local/lib/libsoundio.a` or `/usr/local/lib64/libsoundio.a`
@@ -118,6 +123,7 @@ To run a .noise script, pass it as an argument when running the **noises**(.exe)
 * Build libsoundio
     * Download its [source code as a zip](https://github.com/andrewrk/libsoundio/archive/refs/heads/master.zip)
     * Unzip the source code
+    * Download **AudioFile.h** from [the AudioFile repository](https://github.com/adamstark/AudioFile) and place it in the folder that contains the unzipped source code
     * Open MSYS2 UCRT64
     * Copy the path of the folder that contains the source code (from Explorer) and run `cd *your path*` inside of the MSYS2 window, replacing \*your path\* with the copied path
     * Run `pacman -Syu` (The program may close itself. Re-open it and follow the step above again)
