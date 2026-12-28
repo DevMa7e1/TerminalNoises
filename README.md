@@ -9,6 +9,13 @@ TerminalNoises is a command-line utility made for editing audio quickly, in vari
 * **Windows** (ver. 1607 and later) - [ZIP archive](https://github.com/DevMa7e1/TerminalNoises/releases/download/v1.0.0/TerminalNoises-Windows.zip)
 * **Linux** - [ZIP archive](https://github.com/DevMa7e1/TerminalNoises/releases/download/v1.0.0/TerminalNoises-Linux.zip)
 
+### How to run the executable
+#### Linux
+After unzipping, you will need to open a terminal, go to the location of the binary, and run the command `chmod +x noises`. Now, you can run the program with the command `./noises`.
+
+#### Windows
+After unzipping the archive which contains the Windows executable, you're going to have to right click and open the properties of the executable file. In the properties window, click on the checkbox next to Unblock and hit Ok. Now, you can run the program by just double-clicking the exe.
+
 ## How to use TerminalNoises
 When you first run the program, you're going to be met with a simple prompt at the bottom of the terminal:
 
