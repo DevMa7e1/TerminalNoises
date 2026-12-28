@@ -117,7 +117,9 @@ void interpret(std::string cmd){
     // Load/save operations
     if(check_command(iden, "load", args.size(), 2, 2)){
         if(std::filesystem::exists(args[0])){
-            files.insert(std::pair<std::string, AudioFile<double>>(args[1], AudioFile<double>(args[0])));
+            AudioFile<double> new_file;
+            if(!new_file.load(args[0])) display_error("Error: File format is not WAVE.");
+            files.insert(std::pair<std::string, AudioFile<double>>(args[1], new_file));
         }
         else{
             display_error("Filesystem error: File does not exist.");
@@ -562,7 +564,8 @@ int main(int argc, char** argv){
                     previous_commands.push_back(line);
                     current_command = previous_commands.size();
                     clear_screen();
-                    co << '\r' << prompt << line << std::flush;
+                    move_cursor(term_size.ws_row, 1);
+                    co << prompt << line << std::flush;
                     interpret(line);
                 }
             }
@@ -581,15 +584,18 @@ int main(int argc, char** argv){
         else if(c == '\n' || c == '\r'){
             if(cmd == "exit") break;
             else{
-                co << '\r' << std::flush;
                 if(cmd != ""){
                     previous_commands.push_back(cmd);
                     current_command = previous_commands.size();
                     clear_screen();
-                    co << '\r' << prompt << cmd << std::flush;
+                    refresh_terminal_size();
+                    move_cursor(term_size.ws_row, 1);
+                    co << prompt << cmd << std::flush;
                     interpret(cmd);
                 }
             }
+            refresh_terminal_size();
+            move_cursor(term_size.ws_row, 1);
             co << (char)0x1b << "[2K\r" << prompt << std::flush;
             cmd.clear();
             modify = 0;

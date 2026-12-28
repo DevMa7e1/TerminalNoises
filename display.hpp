@@ -148,6 +148,13 @@ void internal_error(std::string error){
     int i = 0;
     while(i < error.size()){
         if(error[i] == ' '){
+            if(word.size() > 25){
+                std::string new_word;
+                for(int _ = 0; _ < 25; _++){
+                    new_word += word[_];
+                }
+                word = new_word + "...";
+            }
             if(lines.back().size() + word.size() >= 30){
                 lines.push_back(word+' ');
             }
